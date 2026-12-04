@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 from voxguard.base import Base
+from sqlalchemy.orm import sessionmaker
 
 # Load environment variables from .env
 load_dotenv()
@@ -34,6 +35,12 @@ database_url = URL.create(
 engine = create_engine(
     database_url,
     pool_pre_ping=True,
+)
+
+SessionLocal = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    expire_on_commit=False,
 )
 
 def test_connection():
