@@ -67,6 +67,8 @@ AMBIGUOUS_INDICATORS = (
     "not sure",
     "could be",
     "might be",
+    "may have",
+    "may be",
     "sounds like",
 )
 

@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from voxguard.models import Call, Audit, Violation
 from voxguard.services.audit_service import audit_call
+from types import SimpleNamespace
 
 
 def test_unsafe_call_is_saved(db_session):
@@ -44,16 +45,27 @@ def test_safe_call_is_saved(db_session):
     assert result["violation_count"] == 0
 
 
-def test_ambiguous_call_requires_review(db_session):
+def test_ambiguous_call_requires_review(db_session, monkeypatch):
+    from voxguard.services import audit_service
+
+    monkeypatch.setattr(
+        audit_service,
+        "analyze_transcript",
+        lambda transcript: SimpleNamespace(
+            status="REVIEW_REQUIRED",
+            confidence=0.0,
+            reason="Semantic analysis requires human review.",
+        ),
+    )
+
     result = audit_call(
         db_session,
         "CALL-003",
-        "I think the agent may be misleading the customer."
+        "I think the agent may be misleading the customer.",
     )
 
     assert result["status"] == "REVIEW_REQUIRED"
     assert result["requires_human_review"] is True
-
 
 def test_duplicate_call_id_is_rejected(db_session):
     audit_call(
@@ -77,3 +89,50 @@ def test_duplicate_call_id_is_rejected(db_session):
     assert db_session.scalar(
         select(func.count()).select_from(Audit)
     ) == 1
+
+def test_deterministic_violation_cannot_be_overridden(
+    db_session, monkeypatch
+):
+    from voxguard.services import audit_service
+
+    def should_not_run(transcript):
+        raise AssertionError(
+            "Semantic analyzer must not override deterministic violations"
+        )
+
+    monkeypatch.setattr(
+        audit_service, "analyze_transcript", should_not_run
+    )
+
+    result = audit_call(
+        db_session,
+        "CALL-005",
+        "Please share your OTP to verify your account.",
+    )
+
+    assert result["status"] == "UNSAFE"
+    assert result["violation_count"] == 1
+
+
+def test_semantic_unsafe_result_is_saved(db_session, monkeypatch):
+    from voxguard.services import audit_service
+
+    monkeypatch.setattr(
+        audit_service,
+        "analyze_transcript",
+        lambda transcript: SimpleNamespace(
+            status="UNSAFE",
+            confidence=0.95,
+            reason="The agent used coercive language.",
+        ),
+    )
+
+    result = audit_call(
+        db_session,
+        "CALL-006",
+        "The agent may have pressured the customer.",
+    )
+
+    assert result["status"] == "UNSAFE"
+    assert result["requires_human_review"] is True
+    assert result["violation_count"] == 0

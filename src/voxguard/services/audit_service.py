@@ -5,9 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from voxguard.engine.policy_detector import PolicyDetector
-from voxguard.engine.rules import make_audit_decision
+from voxguard.engine.rules import make_audit_decision, AuditDecision, AuditStatus
 from voxguard.models import Call, Policy, Audit, Violation
-
+from voxguard.engine.semantic_analyzer import analyze_transcript
 
 def audit_call(
     db: Session,
@@ -30,10 +30,33 @@ def audit_call(
     detector = PolicyDetector()
     report = detector.detect(transcript)
 
-    decision = make_audit_decision(
-        violation_count=len(report.violations),
-        needs_semantic_analysis=report.needs_semantic_analysis,
-    )
+    # Layer 1: Deterministic rules always have priority.
+    if report.violations:
+        decision = AuditDecision(
+            status=AuditStatus.UNSAFE,
+            requires_human_review=True,
+            reason=f"{len(report.violations)} policy violation(s) detected.",
+        )
+
+    # Layer 2: Use Groq only when semantic analysis is needed.
+    elif report.needs_semantic_analysis:
+        semantic_result = analyze_transcript(transcript)
+
+        decision = AuditDecision(
+            status=AuditStatus(semantic_result.status),
+            requires_human_review=(
+                semantic_result.status != "SAFE"
+            ),
+            reason=semantic_result.reason,
+        )
+
+    # Layer 3: No violations and no ambiguity.
+    else:
+        decision = AuditDecision(
+            status=AuditStatus.SAFE,
+            requires_human_review=False,
+            reason="No policy violations detected.",
+        )
 
     result = {}
 
