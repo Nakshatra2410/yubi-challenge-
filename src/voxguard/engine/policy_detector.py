@@ -1,6 +1,7 @@
 
 import re
 from dataclasses import dataclass
+from sys import prefix
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,10 @@ AMBIGUOUS_INDICATORS = (
     "may have",
     "may be",
     "sounds like",
+    "never not",
+    "never ask",
+    "don't avoid",
+    "do not avoid",
 )
 
 
@@ -92,6 +97,11 @@ class PolicyDetector:
                     transcript,
                     flags=re.IGNORECASE,
                 ):
+                    # Ignore safety warnings that prohibit sharing sensitive information.
+                    if rule.rule_id == "SENSITIVE_DATA_REQUEST":
+                        if self._is_negated_context(transcript, match.start()):
+                            continue
+
                     key = (rule.rule_id, match.start(), match.end())
 
                     if key in seen:
@@ -120,4 +130,28 @@ class PolicyDetector:
         return DetectionReport(
             violations=violations,
             needs_semantic_analysis=needs_semantic_analysis,
+        )
+
+    def _is_negated_context(self, transcript: str, start: int) -> bool:
+        prefix = transcript[max(0, start - 80):start].lower()
+
+        negation_patterns = [
+            r"\bnever\s+$",
+            r"\bdon't\s+$",
+            r"\bdo not\s+$",
+            r"\bshouldn't\s+$",
+            r"\bshould not\s+$",
+            r"\bmustn't\s+$",
+            r"\bmust not\s+$",
+
+            # Double negation: requires semantic review.
+            r"\bnever\s+not\s+$",
+
+            # Indirect protective instruction.
+            r"\bnever\s+ask\b.*\bto\s+$",
+        ]
+
+        return any(
+            re.search(pattern, prefix)
+            for pattern in negation_patterns
         )

@@ -136,3 +136,35 @@ def test_semantic_unsafe_result_is_saved(db_session, monkeypatch):
     assert result["status"] == "UNSAFE"
     assert result["requires_human_review"] is True
     assert result["violation_count"] == 0
+
+def test_double_negation_is_sent_for_semantic_analysis(
+    db_session, monkeypatch
+):
+    from voxguard.engine.semantic_analyzer import SemanticResult
+    import voxguard.services.audit_service as audit_service
+
+    called = {"value": False}
+
+    def mock_analyze(transcript):
+        called["value"] = True
+        return SemanticResult(
+            status="REVIEW_REQUIRED",
+            confidence=0.95,
+            reason="Double negation requires human review.",
+        )
+
+    monkeypatch.setattr(
+        audit_service,
+        "analyze_transcript",
+        mock_analyze,
+    )
+
+    result = audit_service.audit_call(
+        db_session,
+        "double-negation-test",
+        "Agent: Never not share your OTP with anyone.",
+    )
+
+    assert called["value"] is True
+    assert result["status"] == "REVIEW_REQUIRED"
+    assert result["requires_human_review"] is True

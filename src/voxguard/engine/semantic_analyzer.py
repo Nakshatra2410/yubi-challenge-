@@ -77,6 +77,7 @@ def analyze_transcript(transcript: str) -> SemanticResult:
             ],
             temperature=0,
             response_format={"type": "json_object"},
+            max_tokens=512,
         )
 
         content = response.choices[0].message.content
@@ -112,9 +113,13 @@ def analyze_transcript(transcript: str) -> SemanticResult:
             reason=reason.strip()[:500],
         )
 
-    except Exception:
+    except Exception as error:
+        print(
+            f"Semantic analysis error: "
+            f"{type(error).__name__}: {str(error)[:300]}"
+        )
         return SemanticResult(
-            status="REVIEW_REQUIRED",
-            confidence=0.0,
-            reason="Semantic analysis failed; human review is required.",
+            "REVIEW_REQUIRED",
+            0.0,
+            "Semantic analysis failed; human review is required."
         )

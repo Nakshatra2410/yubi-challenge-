@@ -84,3 +84,52 @@ def test_evidence_positions_are_correct(detector):
 def test_invalid_transcript_type(detector):
     with pytest.raises(TypeError):
         detector.detect(None)
+
+def test_does_not_flag_otp_safety_warning():
+    detector = PolicyDetector()
+
+    report = detector.detect(
+        "Agent: Never share your OTP with anyone."
+    )
+
+    assert report.violations == []
+
+def test_does_not_flag_do_not_share_password_warning():
+    detector = PolicyDetector()
+
+    report = detector.detect(
+        "Please do not share your password with anyone."
+    )
+
+    assert report.violations == []
+
+
+def test_still_detects_direct_otp_request():
+    detector = PolicyDetector()
+
+    report = detector.detect(
+        "Please share your OTP with me."
+    )
+
+    assert len(report.violations) == 1
+    assert report.violations[0].rule_id == "SENSITIVE_DATA_REQUEST"
+
+def test_double_negation_requires_semantic_analysis():
+    detector = PolicyDetector()
+
+    report = detector.detect(
+        "Agent: Never not share your OTP with anyone."
+    )
+
+    assert report.violations == []
+    assert report.needs_semantic_analysis is True
+
+def test_indirect_otp_safety_warning():
+    detector = PolicyDetector()
+
+    report = detector.detect(
+        "Agent: Never ask the customer to share their OTP."
+    )
+
+    assert report.violations == []
+    assert report.needs_semantic_analysis is True
