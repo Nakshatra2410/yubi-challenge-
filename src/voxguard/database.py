@@ -57,6 +57,8 @@ def test_connection():
         raise
 
 def create_tables():
-    """Create all registered database tables."""
+    """Import models and create all database tables."""
+    from voxguard import models
+
     Base.metadata.create_all(bind=engine)
     print("VoxGuard database tables created successfully!")
