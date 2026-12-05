@@ -10,7 +10,7 @@
 
 **GitHub Repository:** https://github.com/Nakshatra2410/yubi-challenge-
 
-**Frozen Commit SHA:** To be updated before final submission
+**Frozen Commit SHA:** 5d74c424885180455954699363a86deab14604df
 
 ---
 
